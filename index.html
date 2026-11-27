@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050c1c">
+<meta name="robots" content="noindex, nofollow">
+<title>나의 기록 시험판</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#050c1c;--panel:#0d1730;--line:#27406a;--ink:#eef4ff;--ink2:#a9bbdc;--ok:#6fe0b0;--warn:#ffc46f}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif;padding:calc(20px + env(safe-area-inset-top)) 16px 32px}
+main{max-width:520px;margin:0 auto;display:grid;gap:14px}
+header{display:flex;gap:12px;align-items:center}
+header img{width:48px;height:48px;border-radius:12px}
+h1{font-size:20px;margin:0}
+header p{margin:0;font-size:13px;color:var(--ink2)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+h2{font-size:15px;margin:0 0 6px}
+p{margin:6px 0}
+#mode{font-size:19px;font-weight:700}
+.good{color:var(--ok)}
+.wait{color:var(--warn)}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:7px 0}
+li:first-child{border-top:0}
+button{width:100%;min-height:48px;margin-top:8px;border:1px solid var(--ok);border-radius:24px;background:#1d4a52;color:var(--ink);font:inherit;font-weight:700}
+[hidden]{display:none!important}
+small{color:var(--ink2)}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon-192.png" alt="">
+    <div><h1>나의 기록 시험판</h1><p>앱 설치가 되는지만 확인해요. 개인 자료는 없어요.</p></div>
+  </header>
+  <section>
+    <p id="mode" aria-live="polite">확인 중…</p>
+    <p id="advice"></p>
+    <button id="install" type="button" hidden>앱 설치</button>
+  </section>
+  <section>
+    <h2>확인 항목</h2>
+    <ul>
+      <li><span>보안 연결 (https)</span><b id="c-secure" class="wait">확인 중</b></li>
+      <li><span>앱 정보 파일</span><b id="c-manifest" class="wait">확인 중</b></li>
+      <li><span>앱 준비 (서비스 워커)</span><b id="c-worker" class="wait">확인 중</b></li>
+      <li><span>인터넷</span><b id="c-online" class="wait">확인 중</b></li>
+    </ul>
+    <p><small id="agent"></small></p>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const mark = (id, ok, text) => { $(id).textContent = text || (ok ? '됨' : '안 됨'); $(id).className = ok ? 'good' : 'wait'; };
+const standalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+const ua = navigator.userAgent;
+const browser = /KAKAOTALK/i.test(ua) ? '카카오톡 안의 창' : /SamsungBrowser/i.test(ua) ? '삼성 인터넷' : /Edg/i.test(ua) ? '엣지' : /Chrome/i.test(ua) ? '크롬' : '다른 브라우저';
+let ask = null, installed = false;
+
+function show(){
+  const app = standalone();
+  $('mode').textContent = app ? '설치한 앱으로 열렸어요' : installed ? '설치했어요' : '브라우저에서 열렸어요';
+  $('mode').className = app || installed ? 'good' : 'wait';
+  $('advice').textContent = app ? '주소창이 없으면 성공이에요.'
+    : installed ? '홈 화면이나 앱 목록의 "기록 시험" 아이콘으로 열어 보세요.'
+    : browser === '카카오톡 안의 창' ? '카카오톡 창에서는 설치할 수 없어요. 크롬에서 이 주소를 열어 주세요.'
+    : ask ? '아래 [앱 설치]를 눌러 주세요.'
+    : '크롬 메뉴(⋮)에서 "앱 설치" 또는 "홈 화면에 추가 → 설치"를 눌러 주세요. 설치 항목이 없으면 알려 주세요.';
+  $('install').hidden = app || installed || !ask;
+  mark('c-online', navigator.onLine, navigator.onLine ? '연결됨' : '끊김');
+  $('agent').textContent = `연 브라우저: ${browser}`;
+}
+addEventListener('beforeinstallprompt', event => { event.preventDefault(); ask = event; show(); });
+addEventListener('appinstalled', () => { installed = true; ask = null; show(); });
+addEventListener('online', show);
+addEventListener('offline', show);
+$('install').onclick = async () => {
+  if (!ask) return;
+  const prompt = ask; ask = null;
+  await prompt.prompt();
+  await prompt.userChoice;
+  show();
+};
+mark('c-secure', isSecureContext);
+fetch('manifest.json').then(r => r.ok ? r.json() : Promise.reject()).then(m => mark('c-manifest', m.display === 'standalone')).catch(() => mark('c-manifest', false));
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => mark('c-worker', true)).catch(() => mark('c-worker', false));
+} else mark('c-worker', false);
+show();
+</script>
+</body>
+</html>
